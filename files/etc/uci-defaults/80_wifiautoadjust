@@ -1,0 +1,49 @@
+#!/bin/sh
+# Create default UCI configuration for wifiautoadjust
+
+uci batch <<EOF
+add wifiautoadjust settings
+set wifiautoadjust.@settings[0].enabled='1'
+set wifiautoadjust.@settings[0].boot_max_power='1'
+set wifiautoadjust.@settings[0].cron_interval='5'
+set wifiautoadjust.@settings[0].tag='WIFIPOWER'
+set wifiautoadjust.@settings[0].prio='daemon.info'
+set wifiautoadjust.@settings[0].min_power_phy0='1000'
+set wifiautoadjust.@settings[0].min_power_phy1='1000'
+set wifiautoadjust.@settings[0].med_power_phy0='1200'
+set wifiautoadjust.@settings[0].med_power_phy1='1200'
+set wifiautoadjust.@settings[0].max_power_phy0='2000'
+set wifiautoadjust.@settings[0].max_power_phy1='2100'
+set wifiautoadjust.@settings[0].delay='0'
+set wifiautoadjust.@settings[0].semaphore_delay='300'
+set wifiautoadjust.@settings[0].ssids_to_ignore=''
+set wifiautoadjust.@settings[0].ipset_mac_ignore=''
+set wifiautoadjust.@settings[0].bandwidth_threshold_kbps='100'
+set wifiautoadjust.@settings[0].med_bandwidth_threshold_kbps='1000'
+set wifiautoadjust.@settings[0].bandwidth_check_interval='5'
+set wifiautoadjust.@settings[0].signal_quality_check='0'
+set wifiautoadjust.@settings[0].rssi_threshold='-70'
+set wifiautoadjust.@settings[0].rssi_boost_power='1800'
+set wifiautoadjust.@settings[0].weak_client_activity_check='0'
+set wifiautoadjust.@settings[0].weak_client_max_inactive_ms='60000'
+set wifiautoadjust.@settings[0].link_quality_check='0'
+set wifiautoadjust.@settings[0].snr_threshold='15'
+set wifiautoadjust.@settings[0].retry_rate_threshold='30'
+set wifiautoadjust.@settings[0].tx_fail_rate_threshold='10'
+set wifiautoadjust.@settings[0].score_based_check='0'
+set wifiautoadjust.@settings[0].boost_score_threshold='6'
+set wifiautoadjust.@settings[0].idle_timeout_enabled='0'
+set wifiautoadjust.@settings[0].idle_timeout_minutes='60'
+set wifiautoadjust.@settings[0].idle_power_phy0='1000'
+set wifiautoadjust.@settings[0].idle_power_phy1='1000'
+set wifiautoadjust.@settings[0].cache_iwinfo_enabled='1'
+set wifiautoadjust.@settings[0].night_mode_enabled='0'
+set wifiautoadjust.@settings[0].night_off_time='23:00'
+set wifiautoadjust.@settings[0].night_on_time='07:00'
+set wifiautoadjust.@settings[0].night_radio='radio1'
+set wifiautoadjust.@settings[0].night_radio0_phy='phy0'
+set wifiautoadjust.@settings[0].night_radio1_phy='phy1'
+commit wifiautoadjust
+EOF
+
+exit 0

@@ -1,0 +1,10 @@
+{
+	"admin/services/wifiautoadjust": {
+		"title": "WiFi Power Auto-Adjust",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "wifiautoadjust/form"
+		}
+	}
+}

@@ -1,0 +1,102 @@
+#!/bin/sh
+# DHCP hotplug script for WiFi Power Auto-Adjust
+# Triggered when a DHCP lease is assigned/renewed
+
+COMMON_LIB="/usr/share/wifiautoadjust/common.sh"
+[ -f "$COMMON_LIB" ] && . "$COMMON_LIB"
+custom_script="$WIFI_PROG"
+
+# Record every event with the raw hotplug environment for diagnosis
+logger "DHCP hotplug: received ACTION='$ACTION' MAC_ADDR='$MAC_ADDR' MACADDR='$MACADDR' MAC='$MAC' INTERFACE='$INTERFACE' IFACE='$IFACE' DEVICE='$DEVICE' HOSTNAME='$HOSTNAME'"
+
+# The script is executed directly, so it needs the exec bit.
+if ! check_executable; then
+    exit 0
+fi
+
+# Only process on add (new lease) or update (renewal)
+if [ "$ACTION" = "add" ] || [ "$ACTION" = "update" ]; then
+    # Get MAC address from environment variable (try multiple variable names)
+    mac_address="$MAC_ADDR"
+    if [ -z "$mac_address" ]; then
+        mac_address="$MACADDR"
+    fi
+    if [ -z "$mac_address" ]; then
+        mac_address="$MAC"
+    fi
+    
+    # Get interface name (try multiple variable names)
+    interface="$INTERFACE"
+    if [ -z "$interface" ]; then
+        interface="$IFACE"
+    fi
+    if [ -z "$interface" ]; then
+        interface="$DEVICE"
+    fi
+    
+    # Get hostname if available
+    hostname="$HOSTNAME"
+    
+    # Fallback: Try to get MAC from lease file if environment variables are empty
+    if [ -z "$mac_address" ] && [ -n "$hostname" ]; then
+        # Try to find MAC from DHCP lease file
+        mac_address=$(grep -i "$hostname" /tmp/dhcp.leases 2>/dev/null | awk '{print $2}' | head -1)
+        if [ -n "$mac_address" ]; then
+            logger "DHCP hotplug: MAC resolved from /tmp/dhcp.leases: $mac_address"
+        fi
+    fi
+    
+    # Fallback: Try to get interface from network config
+    if [ -z "$interface" ]; then
+        # Try to get the first wireless interface
+        interface=$(iwinfo 2>/dev/null | grep -m1 "^[a-zA-Z]" | awk '{print $1}')
+        if [ -n "$interface" ]; then
+            logger "DHCP hotplug: INTERFACE missing in env, fell back to first iwinfo interface: $interface"
+        else
+            logger "DHCP hotplug: INTERFACE missing in env and iwinfo fallback found none"
+        fi
+    fi
+    
+    # Get SSID from wireless interface if available
+    if [ -n "$interface" ]; then
+        ssid=$(ssid_from_info "$(iwinfo "$interface" info 2>/dev/null)")
+    fi
+    if [ -z "$ssid" ]; then
+        if [ -z "$interface" ]; then
+            logger "DHCP hotplug: no interface available, cannot read SSID"
+        elif iwinfo "$interface" info >/dev/null 2>&1; then
+            logger "DHCP hotplug: iwinfo '$interface' works but no ESSID line found"
+        else
+            logger "DHCP hotplug: iwinfo '$interface' failed (not a wireless interface?)"
+        fi
+    fi
+    
+    # Debug logging
+    logger "DHCP hotplug: ACTION=$ACTION, MAC=$mac_address, INTERFACE=$interface, SSID=$ssid, HOSTNAME=$hostname"
+    
+    # Check if we have required information
+    if [ -n "$mac_address" ] && [ -n "$ssid" ]; then
+        # Define SSIDs to trigger on
+        supported_ssids="Wifi_Main_2Ghz WifiPrivate2Ghz Wifi_Main_5Ghz WifiPrivate5Ghz"
+        
+        # Check if SSID matches
+        matched=false
+        for supported_ssid in $supported_ssids; do
+            if [ "$ssid" = "$supported_ssid" ]; then
+                matched=true
+                logger "DHCP hotplug: Running WiFi Power Auto-Adjust for $ssid"
+                
+                # Run the main script with bypass parameter
+                $custom_script "$mac_address" "$ssid" "bypass"
+                break
+            fi
+        done
+        if [ "$matched" = false ]; then
+            logger "DHCP hotplug: SSID '$ssid' not in allowlist ($supported_ssids), no power adjustment"
+        fi
+    else
+        logger "DHCP hotplug: Missing required info (MAC=$mac_address, SSID=$ssid, INTERFACE=$interface)"
+    fi
+else
+    logger "DHCP hotplug: skipped ACTION='$ACTION' (only add/update trigger power adjustment)"
+fi

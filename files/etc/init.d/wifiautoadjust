@@ -1,0 +1,78 @@
+#!/bin/sh /etc/rc.common
+# Copyright (C) 2024
+# This is free software, licensed under the SouceAvaibleAllRIghtsReserved.
+
+START=95
+STOP=10
+# Required: without USE_PROCD, /etc/rc.common never calls start_service/stop_service.
+USE_PROCD=1
+
+COMMON_LIB="/usr/share/wifiautoadjust/common.sh"
+[ -f "$COMMON_LIB" ] && . "$COMMON_LIB"
+PROG="$WIFI_PROG"
+CRON_FILE="/etc/crontabs/root"
+# Delayed startup actions (seconds)
+BOOT_MAX_DELAY=120
+BOOT_NIGHT_DELAY=300
+BOOT_TOKEN_FILE="/tmp/wifiautoadjust_boot.token"
+NORMAL_HOLD_FILE="/tmp/wifiautoadjust_normal_hold"
+
+start_service() {
+	# Remove any existing cron job first
+	sed -i "\#$PROG#d" "$CRON_FILE" 2>/dev/null
+
+	# Check if service is enabled
+	if ! wifiautoadjust_enabled; then
+		logger "WiFi Auto Power Adjust: Service disabled in UCI config, not starting"
+		/etc/init.d/cron restart
+		return 0
+	fi
+
+	# Check if the main script can be executed
+	if ! check_executable; then
+		return 1
+	fi
+	
+	# Get cron interval from UCI config (default to 5 minutes)
+	local cron_interval=$(uci get wifiautoadjust.@settings[0].cron_interval 2>/dev/null)
+	[ -z "$cron_interval" ] && cron_interval=5
+	
+	# Add cron job with custom interval. The guard logs the permission error,
+	# because cron discards the shell's "Permission denied" output.
+	echo "*/$cron_interval * * * * [ -x $PROG ] || logger -t wifiautoadjust -p daemon.err 'ERROR: $PROG is not executable, run: chmod 755 $PROG'; $PROG" >> "$CRON_FILE"
+	/etc/init.d/cron restart
+	
+	logger "WiFi Auto Power Adjust: Cron job set to run every $cron_interval minutes"
+	
+	# Delayed startup: max power first, then the night check.
+	# The token lets stop/reload cancel actions that have not fired yet.
+	local now=$(date +%s)
+	local boot_token="$now.$$"
+	echo "$boot_token" > "$BOOT_TOKEN_FILE"
+	# Hold plain cron runs until the delayed boot steps have finished
+	echo $(( now + BOOT_NIGHT_DELAY )) > "$NORMAL_HOLD_FILE"
+	(
+		sleep "$BOOT_MAX_DELAY"
+		[ "$(cat "$BOOT_TOKEN_FILE" 2>/dev/null)" = "$boot_token" ] || exit 0
+		[ -x "$PROG" ] && "$PROG" boot-max
+		sleep $((BOOT_NIGHT_DELAY - BOOT_MAX_DELAY))
+		[ "$(cat "$BOOT_TOKEN_FILE" 2>/dev/null)" = "$boot_token" ] || exit 0
+		[ -x "$PROG" ] && "$PROG" night-only
+	) >/dev/null 2>&1 &
+	logger "WiFi Auto Power Adjust: boot max in ${BOOT_MAX_DELAY}s, night check in ${BOOT_NIGHT_DELAY}s"
+}
+
+stop_service() {
+	# Remove cron job
+	if [ -f "$CRON_FILE" ]; then
+		sed -i "\#$PROG#d" "$CRON_FILE"
+		/etc/init.d/cron restart
+	fi
+	# Cancel delayed boot actions that have not fired yet
+	rm -f "$BOOT_TOKEN_FILE" "$NORMAL_HOLD_FILE"
+}
+
+reload_service() {
+	stop_service
+	start_service
+}

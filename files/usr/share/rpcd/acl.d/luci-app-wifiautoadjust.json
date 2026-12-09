@@ -1,0 +1,16 @@
+{
+	"access": {
+		"group": "luci-app-wifiautoadjust",
+		"description": "Grant UCI access for wifiautoadjust configuration",
+		"read": {
+			"uci": [ "wifiautoadjust" ]
+		},
+		"write": {
+			"uci": [ "wifiautoadjust" ],
+			"file": {
+				"/etc/init.d/wifiautoadjust": [ "exec" ],
+				"/usr/bin/WifiPowerAutoAdjust.sh": [ "exec" ]
+			}
+		}
+	}
+}
